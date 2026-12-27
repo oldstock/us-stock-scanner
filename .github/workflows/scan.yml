@@ -1,0 +1,29 @@
+name: US Stock Scanner
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 16,17 * * 1-5"
+    - cron: "5 20,21 * * 1-5"
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            python scanner.py
+          else
+            ET_HOUR=$(TZ=America/New_York date +%H)
+            if [ "$ET_HOUR" = "12" ] || [ "$ET_HOUR" = "16" ]; then
+              python scanner.py
+            fi
+          fi
