@@ -1,3 +1,7 @@
-yfinance
-pandas
-requests
+yfinance==1.9.0
+pandas==3.1.2
+numpy==2.6.0
+exchange-calendars==4.13.5
+lxml==6.2.1
+requests==2.34.2
+tzdata==2026.6

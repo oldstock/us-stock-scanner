@@ -1,29 +1,63 @@
 name: US Stock Scanner
-
 on:
   workflow_dispatch:
+    inputs:
+      deliver:
+        type: boolean
+        required: true
+        description: Send the report to Telegram (main only)
+        default: false
   schedule:
-    - cron: "0 16,17 * * 1-5"
-    - cron: "5 20,21 * * 1-5"
+    # First pass after a possible early close, regular close, delayed fallback.
+    - cron: "16 13,16,19 * * 1-5"
+      timezone: America/New_York
+
+permissions:
+  contents: read
+concurrency:
+  group: bluechip-close-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   scan:
     runs-on: ubuntu-latest
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-      - run: pip install -r requirements.txt
-      - env:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - uses: actions/cache/restore@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: |
+            .state/sent
+            .state/prior.json
+          key: daily-status-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: daily-status-v1-
+      - name: Preview
+        if: github.event_name == 'workflow_dispatch' && (!inputs.deliver || github.ref != 'refs/heads/main')
+        run: python scanner.py
+      - name: Scan and deliver
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.deliver)
+        env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.BLUECHIP_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.BLUECHIP_CHAT_ID }}
+          SCHEDULED: ${{ github.event_name == 'schedule' }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            python scanner.py
+          if [ "$SCHEDULED" = "true" ]; then
+            python scanner.py --scheduled --send
           else
-            ET_HOUR=$(TZ=America/New_York date +%H)
-            if [ "$ET_HOUR" = "12" ] || [ "$ET_HOUR" = "16" ]; then
-              python scanner.py
-            fi
+            python scanner.py --send
           fi
+      - uses: actions/cache/save@v4
+        if: always() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.deliver) && hashFiles('.state/sent/*') != ''
+        with:
+          path: |
+            .state/sent
+            .state/prior.json
+          key: daily-status-v1-${{ github.run_id }}-${{ github.run_attempt }}

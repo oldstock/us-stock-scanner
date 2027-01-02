@@ -1,0 +1,44 @@
+name: BlueChip Telegram connectivity
+on:
+  push:
+    branches: [bluechip/value-scanner]
+    paths: [.github/workflows/telegram-check.yml]
+permissions: {}
+jobs:
+  check:
+    if: github.repository == 'oldstock/us-stock-scanner' && github.actor == 'oldstock'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read-only Bot API health check
+        env:
+          TOKEN: ${{ secrets.BLUECHIP_BOT_TOKEN }}
+          CHAT: ${{ secrets.BLUECHIP_CHAT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.request
+          token, chat = os.getenv("TOKEN"), os.getenv("CHAT")
+          if not token or not chat:
+              sys.exit("Missing bot configuration")
+          def check(method, body):
+              try:
+                  req = urllib.request.Request(
+                      "https://api.telegram.org/bot"+token+"/"+method,
+                      json.dumps(body).encode(), {"Content-Type":"application/json"})
+                  with urllib.request.urlopen(req, timeout=15) as response:
+                      result = json.load(response)
+                  if not result.get("ok"):
+                      raise ValueError()
+                  return result["result"]
+              except Exception:
+                  sys.exit(method+" unsuccessful")
+          if check("getMe",{}).get("is_bot") is not True:
+              sys.exit("Invalid bot identity")
+          print("Bot identity verified")
+          if check("getChat",{"chat_id":chat}).get("type")!="private":
+              sys.exit("Interactive mode expects a private chat")
+          print("Configured private chat verified")
+          if check("getWebhookInfo",{}).get("url"):
+              sys.exit("Active webhook present. Polling disabled.")
+          print("No active webhook. No messages read or sent.")
+          PY
