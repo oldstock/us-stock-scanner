@@ -68,6 +68,9 @@ def technical(df):
     if (
         not np.isfinite(df[["High", "Low", "Volume"]]).all().all()
         or (h < low).any()
+        or (h + 0.011 < c).any()
+        or (low - 0.011 > c).any()
+        or (v < 0).any()
         or (low <= 0).any()
         or v.iloc[-1] <= 0
     ):

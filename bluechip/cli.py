@@ -23,11 +23,19 @@ def run_daily(root, send=None, scheduled=False, offline=False, refresh=False, da
             return
     day = day or latest(now)
     q = scan(root, day, refresh, offline)
-    if q["rate_limited"] and not offline:
-        print("Provider limit. Waiting three minutes before resuming missing symbols.", flush=True)
+    if not offline and (
+        q["rate_limited"] or (q["failures"] > len(q["results"]) * 0.1 and scheduled)
+    ):
+        print(
+            "Incomplete price feed. Waiting three minutes before resuming missing symbols.",
+            flush=True,
+        )
         time.sleep(180)
         q = scan(root, day)
-    print(summary(q))
+    if send:
+        print(f"{day} · {len(q['results'])} symbols · {len(q['top'])} shortlisted")
+    else:
+        print(summary(q))
     if offline:
         return q
     if send:

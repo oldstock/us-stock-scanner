@@ -92,7 +92,7 @@ def members():
 
     sp = table(["List_of_S%26P_500_companies"], "Symbol", 495, 510)
     nd = table(["List_of_NASDAQ-100_companies", "Nasdaq-100"], "Ticker", 98, 105)
-    if not {"AMZN", "MSFT"}.issubset(sp.keys() & nd.keys()):
+    if len(sp.keys() & nd.keys()) < 40:
         raise ValueError("Unexpected universe")
     return {
         s: {
@@ -148,8 +148,14 @@ def annual(t):
 
 
 def sector_gap(info):
-    if info.get("sector") == "Financial Services" or "REIT" in info.get("industry", ""):
-        return "Financials/REIT model unavailable"
+    industry = info.get("industry", "")
+    if "REIT" in industry:
+        return "REIT needs verified NAV and AFFO"
+    if info.get("sector") == "Financial Services" and industry not in {
+        "Financial Data & Stock Exchanges",
+        "Insurance Brokers",
+    }:
+        return "Needs sector-specific capital and solvency checks"
     if info.get("industry", "").startswith("Utilities - Regulated"):
         return "Regulated utility valuation unavailable"
     return None
@@ -190,7 +196,6 @@ def capture(s, day, cache=None):
         out["issue"] = "below $10B or unknown market cap"
         return out
     if sector_gap(info):
-        out["issue"] = sector_gap(info)
         return out
     key = info.get("lastFiscalYearEnd")
     path = cache / (s + ".json") if cache else None
@@ -203,7 +208,11 @@ def capture(s, day, cache=None):
     ):
         out.update(annual=saved["annual"], pe=saved["pe"], fundamentals_asof=saved["day"])
         return out
-    out["annual"] = annual(t)
+    try:
+        out["annual"] = annual(t)
+    except ValueError:
+        out["issue"] = "Missing annual statements"
+        return out
     pe = t.get_valuation_measures(freq="yearly", periods=5)
     out["pe"] = (
         {}

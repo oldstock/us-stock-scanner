@@ -188,6 +188,8 @@ def test_volume_rsi(sample):
     assert technical(df)["volume"] == 2
     assert technical(df)["rsi"] == 100
     df.loc[:, "Close"] = 100.0
+    df.loc[:, "High"] = 101.0
+    df.loc[:, "Low"] = 99.0
     assert technical(df)["rsi"] == 50
 
 
@@ -351,3 +353,30 @@ def test_replay_refuses_late_and_handles_missing(tmp_path):
     report = analyze([(df.index[0], "X", "signal")], {"SPY": df, "QQQ": df, "X": df})
     assert report["events"][0]["entry"] == df.index[1]
     assert report["summary"]["63"]["mean_excess"]["QQQ"] == 0
+
+
+def test_preview_escapes_markup_and_preserves_report(sample):
+    from bluechip.preview import render
+
+    q = evaluate(DAY, *sample)
+    q["results"]["TEST"]["name"] = "</script><script>alert(1)</script>"
+    page = render(q)
+    assert page.count("</script>") == 1
+    assert "__SNAPSHOT__" not in page
+    assert "TEST" in page and "Closing report" in page
+
+
+def test_bad_range_is_quarantined(sample):
+    u, recs = sample
+    recs["TEST"]["bars"]["data"][-1][1] = 1
+    q = evaluate(DAY, u, recs)
+    assert q["results"]["TEST"]["label"] == p.NA
+    assert "TEST" not in q["top"]
+
+
+def test_sector_model_and_valuation_never_mix(sample):
+    u, recs = sample
+    recs["TEST"]["info"]["industry"] = "REIT - Hotel"
+    q = evaluate(DAY, u, recs)
+    assert q["results"]["TEST"]["label"] == p.NA
+    assert "NAV" in detail(q["results"]["TEST"])

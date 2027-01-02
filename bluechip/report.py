@@ -117,6 +117,16 @@ def detail(r, mode="scan"):
     if "price" in r:
         p = r["price"]
         sections.append(f"Close {money(p)} ({pct(p / r['prior'] - 1)}) · prior {money(r['prior'])}")
+        if mode in ("scan", "value") and r.get("references"):
+            v = r["references"]
+            sections.extend(
+                [
+                    "Equity references only · no composite score",
+                    f"Book/share {money(v['book'])} · ROE {v['roe']:.1%}",
+                    f"Peer P/B value {money(v['peer_book'])} · residual income {money(v['residual'])}",
+                    f"5y level book · cost of equity {v['ke']:.1%}",
+                ]
+            )
         if mode in ("scan", "value") and "base" in r:
             b = r["base"]
             confidence = (

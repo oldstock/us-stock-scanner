@@ -1,9 +1,7 @@
 name: BlueChip market data sample
 on:
   workflow_dispatch:
-  push:
-    branches: [bluechip/value-scanner]
-    paths: [.github/workflows/live-check.yml]
+  # Read-only provider sample. This job never receives Telegram secrets.
 permissions:
   contents: read
 jobs:

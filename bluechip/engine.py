@@ -3,6 +3,7 @@
 from collections import Counter
 from datetime import date, datetime, timezone
 from math import isfinite
+from statistics import median
 
 from .feed import sector_gap
 from .policy import (
@@ -58,6 +59,42 @@ def peers_for(s, universe, records):
     return peers
 
 
+def specialist(info, records, day, rf):
+    """Separate equity references for banks and insurers. Never applied as an entry signal."""
+    group = info["industry"]
+    if not group.startswith(("Banks -", "Insurance -")):
+        return {}
+    book = info.get("bookValue", 0)
+    roe = info.get("returnOnEquity", 0)
+    beta = info.get("beta", 0)
+    if not (book > 0 and 0 < roe < 0.5 and 0 < beta < 5 and rf and 0 < rf < 0.15):
+        return {}
+    peers = []
+    for r in records.values():
+        x = r.get("info", {})
+        pb = x.get("priceToBook", 0)
+        if (
+            r.get("day") == day
+            and x.get("industry") == group
+            and x.get("symbol") != info.get("symbol")
+            and x.get("financialCurrency") == "USD"
+            and 0.1 <= pb <= 8
+        ):
+            peers.append(pb)
+    ke = rf + 0.05 * beta
+    if len(peers) < 2 or ke <= 0.035:
+        return {}
+    # Five years of constant book and ROE, then ROE fades to required return.
+    excess = book * (roe - ke) * sum((1 + ke) ** -i for i in range(1, 6))
+    return {
+        "book": book,
+        "roe": roe,
+        "peer_book": median(peers) * book,
+        "residual": book + excess,
+        "ke": ke,
+    }
+
+
 def analyze(s, day, universe, records, markets, rf, manual=None):
     result = {
         "symbol": s,
@@ -90,16 +127,19 @@ def analyze(s, day, universe, records, markets, rf, manual=None):
         t = technical(frame(r))
         result.update(t)
         result["relative"] = {k: t["ret63"] - v["ret63"] for k, v in markets.items()}
+        if not info.get("industry") or not info.get("sector"):
+            return finish(NA, "No industry classification")
         if r.get("issue"):
             return finish(EXCLUDED if info.get("marketCap", 1e10) < 1e10 else NA, r["issue"])
         if info["marketCap"] < 1e10 or t["liquidity"] < 25e6:
             return finish(EXCLUDED, "Below $10B market cap or $25M daily liquidity")
         if manual:
             return finish(AVOID, "Manual review flag: " + manual)
-        if sector_gap(info):
-            return finish(NA, sector_gap(info))
         if not 0 <= elapsed(day, fiscal_date(info["mostRecentQuarter"])) <= 185:
             return finish(NA, "Stale quarterly data")
+        if sector_gap(info):
+            result["references"] = specialist(info, records, day, rf)
+            return finish(NA, sector_gap(info))
         years = sorted(
             [d for d, y in r["annual"].items() if "Total Revenue" in y and d <= day], reverse=True
         )

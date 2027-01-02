@@ -1,6 +1,6 @@
 """All thresholds apply to unrounded numbers. Research labels never place trades."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 from math import isfinite
 from statistics import mean, median
 
@@ -154,12 +154,21 @@ def fundamental(rows, info):
     )
 
 
+def earnings_date(seconds):
+    # Some calendars use midnight UTC to encode a date with no time of day.
+    return (
+        datetime.fromtimestamp(seconds, timezone.utc).date().isoformat()
+        if seconds % 86400 == 0
+        else stamp(seconds)
+    )
+
+
 def risk_metrics(day, info, atr, width):
     beta = info["beta"]
     future = [
-        stamp(info[k])
+        earnings_date(info[k])
         for k in ("earningsTimestampStart", "earningsTimestamp", "earningsTimestampEnd")
-        if info.get(k) and stamp(info[k]) >= day
+        if info.get(k) and earnings_date(info[k]) >= day
     ]
     when = min(future, default=None)
     sessions = distance(day, when)
@@ -238,7 +247,7 @@ def valuation(record, rows, f, peers, rf, p):
         if 2 <= v <= 100
         and k <= record["day"]
         and (date.fromisoformat(record["day"]) - date.fromisoformat(k)).days <= 5 * 366
-        and record["annual"].get(k, {}).get("Diluted EPS", 1) > 0
+        and record["annual"].get(k, {}).get("Diluted EPS", 0) > 0
     ]
     if len(history) < 3:
         raise ValueError("fewer than three usable annual P/E readings")

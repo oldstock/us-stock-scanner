@@ -1,12 +1,10 @@
 name: BlueChip Telegram connectivity
 on:
-  push:
-    branches: [bluechip/value-scanner]
-    paths: [.github/workflows/telegram-check.yml]
+  workflow_dispatch:
 permissions: {}
 jobs:
   check:
-    if: github.repository == 'oldstock/us-stock-scanner' && github.actor == 'oldstock'
+    if: github.repository == 'oldstock/us-stock-scanner' && github.actor == 'oldstock' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
